@@ -7660,6 +7660,19 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@storybook/addon-color-presets@workspace:addons/color-presets":
+  version: 0.0.0-use.local
+  resolution: "@storybook/addon-color-presets@workspace:addons/color-presets"
+  dependencies:
+    "@storybook/icons": "npm:^2.0.0"
+    react: "npm:^18.2.0"
+    react-dom: "npm:^18.2.0"
+    typescript: "npm:^5.8.3"
+  peerDependencies:
+    storybook: "workspace:^"
+  languageName: unknown
+  linkType: soft
+
 "@storybook/addon-designs@npm:^11.0.1":
   version: 11.0.1
   resolution: "@storybook/addon-designs@npm:11.0.1"
