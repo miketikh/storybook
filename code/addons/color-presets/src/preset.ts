@@ -21,7 +21,7 @@ type GetRequest = { id: string };
 type UpdateRequest = { id: string; payload: { colors: PresetColor[] } };
 
 /** Find the preview config file path (.storybook/preview.ts or .js) */
-const findPreviewPath = (cwd: string): string | null => {
+export const findPreviewPath = (cwd: string): string | null => {
   const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs'];
   for (const ext of extensions) {
     const path = join(cwd, '.storybook', `preview${ext}`);
@@ -33,7 +33,7 @@ const findPreviewPath = (cwd: string): string | null => {
 };
 
 /** Normalize colors to always be objects with color and title */
-const normalizeColors = (colors: unknown): PresetColor[] => {
+export const normalizeColors = (colors: unknown): PresetColor[] => {
   if (!Array.isArray(colors)) {
     return [];
   }
