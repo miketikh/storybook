@@ -7744,6 +7744,18 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@storybook/addon-performance-monitor@workspace:addons/performance-monitor":
+  version: 0.0.0-use.local
+  resolution: "@storybook/addon-performance-monitor@workspace:addons/performance-monitor"
+  dependencies:
+    react: "npm:^18.2.0"
+    react-dom: "npm:^18.2.0"
+    typescript: "npm:^5.8.3"
+  peerDependencies:
+    storybook: "workspace:^"
+  languageName: unknown
+  linkType: soft
+
 "@storybook/addon-themes@workspace:*, @storybook/addon-themes@workspace:addons/themes":
   version: 0.0.0-use.local
   resolution: "@storybook/addon-themes@workspace:addons/themes"
