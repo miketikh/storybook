@@ -1,13 +1,23 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 import { Button, Form } from 'storybook/internal/components';
 
 import { addons, types } from 'storybook/manager-api';
 import { styled } from 'storybook/theming';
 
-import { ADDON_ID, PANEL_ID } from './constants';
-import { clearColors, getSavedColors, removeColor, saveColor } from './storage';
-import type { SavedColor } from './storage';
+import {
+  ADDON_ID,
+  GET_PRESET_COLORS_REQUEST,
+  GET_PRESET_COLORS_RESPONSE,
+  PANEL_ID,
+  UPDATE_PRESET_COLORS_REQUEST,
+  UPDATE_PRESET_COLORS_RESPONSE,
+} from './constants';
+
+interface PresetColor {
+  color: string;
+  title?: string;
+}
 
 const PanelWrapper = styled.div(({ theme }) => ({
   padding: 16,
@@ -71,35 +81,133 @@ const EmptyMessage = styled.p(({ theme }) => ({
   fontStyle: 'italic',
 }));
 
+const StatusMessage = styled.p<{ isError?: boolean }>(({ theme, isError }) => ({
+  fontSize: theme.typography.size.s1,
+  color: isError ? theme.color.negative : theme.color.positive,
+  marginTop: 8,
+}));
+
 const InfoMessage = styled.p(({ theme }) => ({
   fontSize: theme.typography.size.s1,
   color: theme.textMutedColor,
   marginTop: 16,
 }));
 
+const LoadingMessage = styled.p(({ theme }) => ({
+  color: theme.textMutedColor,
+  fontStyle: 'italic',
+}));
+
 function ColorPresetsPanel() {
-  const [colors, setColors] = useState<SavedColor[]>(getSavedColors());
+  const [colors, setColors] = useState<PresetColor[]>([]);
   const [newColor, setNewColor] = useState('#000000');
   const [newTitle, setNewTitle] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const channel = addons.getChannel();
+
+  // Fetch colors on mount
+  useEffect(() => {
+    const requestId = crypto.randomUUID();
+
+    const handleResponse = (response: {
+      id: string;
+      success: boolean;
+      error?: string;
+      payload?: { colors: PresetColor[] };
+    }) => {
+      if (response.id !== requestId) {
+        return;
+      }
+
+      setLoading(false);
+      if (response.success && response.payload) {
+        setColors(response.payload.colors);
+        setError(null);
+      } else {
+        setError(response.error || 'Failed to load colors');
+      }
+    };
+
+    channel.on(GET_PRESET_COLORS_RESPONSE, handleResponse);
+    channel.emit(GET_PRESET_COLORS_REQUEST, { id: requestId });
+
+    return () => {
+      channel.off(GET_PRESET_COLORS_RESPONSE, handleResponse);
+    };
+  }, [channel]);
+
+  // Update colors on server
+  const updateColors = useCallback(
+    (newColors: PresetColor[]) => {
+      const requestId = crypto.randomUUID();
+      setSaving(true);
+
+      const handleResponse = (response: { id: string; success: boolean; error?: string }) => {
+        if (response.id !== requestId) {
+          return;
+        }
+
+        setSaving(false);
+        if (!response.success) {
+          setError(response.error || 'Failed to save colors');
+          // Revert optimistic update on error - refetch
+          channel.emit(GET_PRESET_COLORS_REQUEST, { id: crypto.randomUUID() });
+        } else {
+          setError(null);
+        }
+        channel.off(UPDATE_PRESET_COLORS_RESPONSE, handleResponse);
+      };
+
+      channel.on(UPDATE_PRESET_COLORS_RESPONSE, handleResponse);
+      channel.emit(UPDATE_PRESET_COLORS_REQUEST, { id: requestId, payload: { colors: newColors } });
+
+      // Optimistic update
+      setColors(newColors);
+    },
+    [channel]
+  );
 
   const handleSave = useCallback(() => {
     if (!newColor) {
       return;
     }
-    const updated = saveColor(newColor, newTitle);
-    setColors(updated);
-    setNewTitle('');
-  }, [newColor, newTitle]);
 
-  const handleRemove = useCallback((color: string) => {
-    const updated = removeColor(color);
-    setColors(updated);
-  }, []);
+    const newPresetColor: PresetColor = {
+      color: newColor,
+      title: newTitle || newColor,
+    };
+
+    // Check for duplicates
+    if (colors.some((c) => c.color.toLowerCase() === newColor.toLowerCase())) {
+      setError('This color already exists');
+      return;
+    }
+
+    updateColors([...colors, newPresetColor]);
+    setNewTitle('');
+  }, [newColor, newTitle, colors, updateColors]);
+
+  const handleRemove = useCallback(
+    (colorToRemove: string) => {
+      updateColors(colors.filter((c) => c.color !== colorToRemove));
+    },
+    [colors, updateColors]
+  );
 
   const handleClear = useCallback(() => {
-    const updated = clearColors();
-    setColors(updated);
-  }, []);
+    updateColors([]);
+  }, [updateColors]);
+
+  if (loading) {
+    return (
+      <PanelWrapper>
+        <LoadingMessage>Loading colors...</LoadingMessage>
+      </PanelWrapper>
+    );
+  }
 
   return (
     <PanelWrapper>
@@ -117,10 +225,12 @@ function ColorPresetsPanel() {
           placeholder="Label (optional)"
           style={{ flex: 1 }}
         />
-        <Button variant="solid" size="small" onClick={handleSave}>
-          Save
+        <Button variant="solid" size="small" onClick={handleSave} disabled={saving}>
+          {saving ? 'Saving...' : 'Save'}
         </Button>
       </AddColorForm>
+
+      {error && <StatusMessage isError>{error}</StatusMessage>}
 
       {colors.length > 0 ? (
         <ColorList>
@@ -129,23 +239,30 @@ function ColorPresetsPanel() {
               <ColorSwatch color={c.color} />
               <ColorValue>{c.color}</ColorValue>
               <ColorTitle>{c.title !== c.color ? c.title : ''}</ColorTitle>
-              <Button variant="outline" size="small" onClick={() => handleRemove(c.color)}>
+              <Button
+                variant="outline"
+                size="small"
+                onClick={() => handleRemove(c.color)}
+                disabled={saving}
+              >
                 Remove
               </Button>
             </ColorItem>
           ))}
         </ColorList>
       ) : (
-        <EmptyMessage>No saved colors yet.</EmptyMessage>
+        <EmptyMessage>No preset colors defined.</EmptyMessage>
       )}
 
       {colors.length > 0 && (
-        <Button variant="outline" size="small" onClick={handleClear}>
+        <Button variant="outline" size="small" onClick={handleClear} disabled={saving}>
           Clear All
         </Button>
       )}
 
-      <InfoMessage>Refresh the page to see saved colors in color pickers.</InfoMessage>
+      <InfoMessage>
+        Colors are saved to your .storybook/preview.ts file and shared with your team.
+      </InfoMessage>
     </PanelWrapper>
   );
 }
@@ -153,7 +270,7 @@ function ColorPresetsPanel() {
 addons.register(ADDON_ID, () => {
   addons.add(PANEL_ID, {
     type: types.PANEL,
-    title: 'Saved Colors',
+    title: 'Color Presets',
     render: ({ active }) => (active ? <ColorPresetsPanel /> : null),
   });
 });

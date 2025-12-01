@@ -12,9 +12,12 @@ const config: BuildEntries = {
         entryPoint: './src/manager.tsx',
         dts: false,
       },
+    ],
+    node: [
       {
-        exportEntries: ['./preview'],
-        entryPoint: './src/preview.ts',
+        exportEntries: ['./preset'],
+        entryPoint: './src/preset.ts',
+        dts: false,
       },
     ],
   },
